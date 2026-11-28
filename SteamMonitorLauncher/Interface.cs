@@ -78,7 +78,7 @@ public partial class Launcher {
         AddRow(left,Btn("Monitor presets",delegate{MonitorPresets();}),SizeType.Absolute,42);
         AddRow(left,Btn("Setup tutorial",delegate{SetupWizard();}),SizeType.Absolute,42);
         var options=LabelText("Background settings",12,true);options.Margin=new Padding(0,12,0,0);AddRow(left,options,SizeType.Absolute,42);
-        enabled.Text="Auto-move games";enabled.Description="Launch normally from any supported store.";enabled.Checked=settings.Enabled;enabled.CheckedChanged+=delegate{if(loading)return;settings.Enabled=enabled.Checked;if(settings.Enabled)foreach(var state in states.Values){state.First=DateTime.UtcNow;state.Last=DateTime.MinValue;state.Attempts=0;}Save();Status();};AddRow(left,enabled,SizeType.Absolute,76);
+        enabled.Text="Auto-move games";enabled.Description="Launch normally from any supported store.";enabled.Checked=settings.Enabled;enabled.CheckedChanged+=delegate{if(loading)return;settings.Enabled=enabled.Checked;if(settings.Enabled)foreach(var state in states.Values){state.First=DateTime.UtcNow;state.Last=DateTime.MinValue;state.Attempts=0;state.Resets=0;state.GaveUp=false;}Save();Status();};AddRow(left,enabled,SizeType.Absolute,76);
         border.Text="Borderless display";border.Description="Use Windowed mode in your game.";border.Checked=settings.Borderless;border.CheckedChanged+=delegate{if(loading)return;settings.Borderless=border.Checked;states.Clear();Save();};AddRow(left,border,SizeType.Absolute,76);
         startup.Text="Start with Windows";startup.Description="Run quietly after you sign in.";startup.Checked=StartupEnabled();startup.CheckedChanged+=delegate{if(!loading)SetStartup(startup.Checked);};AddRow(left,startup,SizeType.Absolute,76);
         BuildWinKeyToggle(left);

@@ -37,9 +37,7 @@ public partial class Launcher {
         var a=screen.WorkingArea;int w=Math.Min(a.Width,Math.Max(320,rect.Right-rect.Left)),h=Math.Min(a.Height,Math.Max(240,rect.Bottom-rect.Top));return new Rectangle(a.X+(a.Width-w)/2,a.Y+(a.Height-h)/2,w,h);
     }
     static bool ApplyPosition(IntPtr h,Rectangle bounds,bool borderless){
-        if(Native.IsZoomed(h)||Native.IsIconic(h))Native.ShowWindowAsync(h,9);
-        if(borderless)Native.Style(h,Native.Style(h)&~0x00CF0000L);
-        return Native.SetWindowPos(h,IntPtr.Zero,bounds.X,bounds.Y,bounds.Width,bounds.Height,0x0004|0x0010|0x0020|0x4000);
+        return Native.Place(h,bounds,borderless);
     }
     void SetGameStatus(Candidate game,WindowState state,string value){if(state.Status==value)return;state.Status=value;Say(game.Game+": "+value);}
     void ReleaseHotkeys(){if(IsHandleCreated)for(int i=1;i<=4;i++)UnregisterHotKey(Handle,i);}
@@ -56,7 +54,7 @@ public partial class Launcher {
         if(target==null){Say("Target display is unavailable.");return;}
         Native.RECT rect;if(!Native.GetWindowRect(c.Handle,out rect))return;
         WindowState state;if(!states.TryGetValue(c.Handle,out state)){state=new WindowState{GameId=c.GameId,GameFolder=c.GameFolder,GameName=c.Game,Pid=c.Pid,Born=c.Born,Rect=rect,Style=Native.Style(c.Handle)};states[c.Handle]=state;}
-        bool borderless=profile==null?settings.Borderless:profile.Borderless;state.Expected=DesiredBounds(rect,target.Screen,borderless,profile);state.Attempts++;state.Last=DateTime.UtcNow;state.First=state.Last;state.Pending=ApplyPosition(c.Handle,state.Expected,borderless);SetGameStatus(c,state,state.Pending?"Move sent; checking result...":"Windows rejected movement");
+        bool borderless=profile==null?settings.Borderless:profile.Borderless;state.GaveUp=false;state.Resets=0;state.Placed=false;state.Expected=DesiredBounds(rect,target.Screen,borderless,profile);state.Attempts++;state.Last=DateTime.UtcNow;state.First=state.Last;state.Pending=ApplyPosition(c.Handle,state.Expected,borderless);SetGameStatus(c,state,state.Pending?"Move sent; checking result...":"Windows rejected movement");
     }
     bool CaptureLayout(Candidate c){
         if(String.IsNullOrEmpty(c.GameId)){Say("Add this game as a custom EXE or locate its Steam library before saving a profile.");return false;}

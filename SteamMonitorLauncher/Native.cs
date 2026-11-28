@@ -61,12 +61,36 @@ public static class Native {
     public static bool Move(IntPtr h,Screen screen,bool borderless){
         if(!IsWindow(h))return false;
         RECT r;if(!GetWindowRect(h,out r))return false;
-        if(IsZoomed(h)||IsIconic(h))ShowWindowAsync(h,9);
         Rectangle b=borderless?screen.Bounds:screen.WorkingArea;
         int w=borderless?b.Width:Math.Min(b.Width,Math.Max(320,r.Right-r.Left));
         int height=borderless?b.Height:Math.Min(b.Height,Math.Max(240,r.Bottom-r.Top));
-        if(borderless)Style(h,Style(h)&~0x00CF0000L);
-        // No activation or Z-order changes. Async positioning avoids a hung game blocking the UI.
-        return SetWindowPos(h,IntPtr.Zero,b.X+(b.Width-w)/2,b.Y+(b.Height-height)/2,w,height,0x0004|0x0010|0x0020|0x4000);
+        return Place(h,new Rectangle(b.X+(b.Width-w)/2,b.Y+(b.Height-height)/2,w,height),borderless);
+    }
+    [StructLayout(LayoutKind.Sequential)] struct WINDOWPLACEMENT{public int length,flags,showCmd;public POINT min,max;public RECT normal;}
+    [StructLayout(LayoutKind.Sequential)] struct POINT{public int X,Y;}
+    [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h,ref WINDOWPLACEMENT p);
+    [DllImport("user32.dll",SetLastError=true)] static extern bool SetWindowPlacement(IntPtr h,ref WINDOWPLACEMENT p);
+    // Moves a window with as little visible disruption as possible:
+    // - the frame style is only touched (and the frame only redrawn) when it really has to change;
+    // - a maximized window is moved while staying maximized instead of being restored first.
+    // No activation or Z-order changes. Async positioning avoids a hung game blocking the UI.
+    public static bool Place(IntPtr h,Rectangle bounds,bool borderless){
+        if(!IsWindow(h))return false;
+        uint flags=0x0004|0x0010|0x4000;
+        if(borderless){long s=Style(h);if((s&0x00CF0000L)!=0){Style(h,s&~0x00CF0000L);flags|=0x0020;}}
+        if(IsIconic(h))ShowWindowAsync(h,9);
+        else if(IsZoomed(h)){
+            if(!borderless){
+                var p=new WINDOWPLACEMENT();p.length=Marshal.SizeOf(typeof(WINDOWPLACEMENT));
+                if(GetWindowPlacement(h,ref p)){
+                    // rcNormalPosition uses workspace coordinates (offset by the primary work area).
+                    var primary=Screen.PrimaryScreen;int dx=primary.WorkingArea.X-primary.Bounds.X,dy=primary.WorkingArea.Y-primary.Bounds.Y;
+                    p.normal=new RECT{Left=bounds.Left-dx,Top=bounds.Top-dy,Right=bounds.Right-dx,Bottom=bounds.Bottom-dy};p.showCmd=3;p.flags=0;
+                    if(SetWindowPlacement(h,ref p))return true;
+                }
+            }
+            ShowWindowAsync(h,9);
+        }
+        return SetWindowPos(h,IntPtr.Zero,bounds.X,bounds.Y,bounds.Width,bounds.Height,flags);
     }
 }

@@ -40,6 +40,7 @@ public class WindowState {
     public Native.RECT LastObserved;public DateTime StableSince=DateTime.UtcNow;
     public bool Placed;public DateTime Observed=DateTime.UtcNow;
     public int Attempts; public long Style; public Native.RECT Rect;
+    public int Resets; public bool GaveUp;
 }
 public class PollRequest { public string Steam; public bool Refresh;public int Revision;public List<Game> Custom; }
 public partial class Launcher:Form {
@@ -162,14 +163,22 @@ public partial class Launcher:Form {
             if(Native.IsIconic(window.Handle)){SetGameStatus(window,state,"Minimized - waiting for you to restore it");continue;} // Never undo a user's minimize action.
             DateTime now=DateTime.UtcNow;
             Native.RECT rect;if(!Native.GetWindowRect(window.Handle,out rect)){SetGameStatus(window,state,"Cannot read window position");continue;}
-            if(state.Pending){if(RectClose(rect,state.Expected)){SetGameStatus(window,state,"Moved and verified");state.Pending=false;state.Placed=true;}
-                else if((now-state.Last).TotalSeconds>=5){SetGameStatus(window,state,"Movement not confirmed / game reset its window");state.Pending=false;}}
+            bool onTarget=screen.Bounds.Contains(rect.Left+(rect.Right-rect.Left)/2,rect.Top+(rect.Bottom-rect.Top)/2);
+            if(state.Pending){if(RectClose(rect,state.Expected)){SetGameStatus(window,state,"Moved and verified");state.Pending=false;state.Placed=true;state.Resets=0;}
+                else if((now-state.Last).TotalSeconds>=5){state.Pending=false;state.Resets++;
+                    // The game is on the right display but picked its own size/frame: accept it instead of fighting (fighting = flicker).
+                    if(onTarget){state.Placed=true;SetGameStatus(window,state,"On target display (game chose its own size)");continue;}
+                    if(state.Resets>=3){state.GaveUp=true;SetGameStatus(window,state,"Game keeps resetting its window - stopped retrying to prevent flicker. Press Ctrl+Alt+M to try again.");continue;}
+                    SetGameStatus(window,state,"Movement not confirmed / game reset its window");}}
+            if(state.GaveUp)continue;
+            // Once placed, only step in again if the game actually left the target display.
+            if(state.Placed&&onTarget&&!state.Pending){SetGameStatus(window,state,"Placed on target display");continue;}
             bool ark=window.Game.StartsWith("ARK",StringComparison.OrdinalIgnoreCase);
             var expected=DesiredBounds(rect,screen,useBorder,profile);
             bool already=profile!=null&&profile.UseLayout||useBorder?RectClose(rect,expected):screen.Bounds.Contains(rect.Left+(rect.Right-rect.Left)/2,rect.Top+(rect.Bottom-rect.Top)/2);
             if(already&&(!useBorder||(Native.Style(window.Handle)&0x00CF0000L)==0)){state.Placed=true;if(state.Attempts==0)SetGameStatus(window,state,"Already on target");continue;}
             if((now-state.First).TotalSeconds-movement.DelaySeconds>(ark?900:120)||state.Attempts>=(ark?180:24)){SetGameStatus(window,state,"Window is off target; retry period ended");continue;}
-            if((now-state.Last).TotalSeconds<5)continue;
+            if((now-state.Last).TotalSeconds<Math.Min(30,5*Math.Max(1,state.Attempts)))continue; // back off between retries
             state.Last=now;state.Attempts++;state.Expected=expected;
             bool ok=ApplyPosition(window.Handle,expected,useBorder);state.Pending=ok;
             SetGameStatus(window,state,ok?"Move sent; checking result...":"Windows rejected movement (error "+Marshal.GetLastWin32Error()+")");

@@ -11,8 +11,8 @@ using System.Windows.Forms;
 using System.Xml.Serialization;
 using Microsoft.Win32;
 
-[assembly: System.Reflection.AssemblyFileVersion("1.15.0.0")]
-[assembly: System.Reflection.AssemblyVersion("1.15.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.16.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.16.0.0")]
 
 public class Profile {
     public string Id="", Monitor="", MonitorKey=""; public bool Borderless, Override, UseLayout;
@@ -24,7 +24,7 @@ public class Settings {
     public string UpdateFeed=ReleaseClient.DefaultFeed;public bool AutoCheckUpdates=true;public bool GitHubFeedConfigured;
     public List<GameOptions> GameOptions=new List<GameOptions>(); public bool FallbackEnabled;public string FallbackKey="";
     public string Steam="", Monitor="", MonitorKey="";
-    public bool Hotkeys=true;public List<CustomGame> CustomGames=new List<CustomGame>(); public bool Borderless, StartupConfigured;
+    public bool Hotkeys=true;public bool BlockWindowsKey=true;public List<CustomGame> CustomGames=new List<CustomGame>(); public bool Borderless, StartupConfigured;
     public List<GameExclusion> ExcludedGames=new List<GameExclusion>();
     public bool Enabled=true; public List<Profile> Profiles=new List<Profile>();
 }
@@ -82,20 +82,20 @@ public partial class Launcher:Form {
     protected override void WndProc(ref Message m){if(m.Msg==0x312){HandleHotkey(m.WParam.ToInt32());return;}if(m.Msg==0x7e){Displays.Invalidate();}if(m.Msg==ShowMessage){OpenSettings();return;}base.WndProc(ref m);}
     public Launcher(bool startHidden,bool selfTest=false){
         background=startHidden;
-        Text="Steam Monitor Launcher 1.15.0";Size=new Size(1080,840);MinimumSize=new Size(980,760);StartPosition=FormStartPosition.CenterScreen;
+        Text="Steam Monitor Launcher 1.16.0";Size=new Size(1080,840);MinimumSize=new Size(980,760);StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(20,26,35);ForeColor=Color.FromArgb(233,239,248);AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
         try{if(!selfTest&&File.Exists(Config))using(var f=File.OpenRead(Config))settings=(Settings)new XmlSerializer(typeof(Settings)).Deserialize(f);}catch{settings=new Settings();recoveryNeeded=true;}
         NormalizeSettings(settings);
         if(!selfTest&&File.Exists(Config)&&!String.IsNullOrEmpty(settings.Monitor))settings.SetupCompleted=true;
         appIcon=LoadIcon("Launcher.ico");pausedIcon=LoadIcon("LauncherPaused.ico");Icon=appIcon;
         BuildInterface();
-        var menu=new ContextMenuStrip();menu.Items.Add("Open settings",null,delegate{OpenSettings();});pauseMenu=new ToolStripMenuItem("Pause monitoring",null,delegate{enabled.Checked=!enabled.Checked;});menu.Items.Add(pauseMenu);menu.Items.Add("Restore moved windows and pause",null,delegate{Restore();});menu.Items.Add("Disable Windows startup",null,delegate{SetStartup(false);});menu.Items.Add("Game library / controller view",null,delegate{OpenLibraryView();});menu.Items.Add("Launcher updater...",null,delegate{OpenUpdater();});menu.Items.Add(new ToolStripSeparator());menu.Items.Add("Exit",null,delegate{ExitApp();});
+        var menu=new ContextMenuStrip();menu.Items.Add("Open settings",null,delegate{OpenSettings();});pauseMenu=new ToolStripMenuItem("Pause monitoring",null,delegate{enabled.Checked=!enabled.Checked;});menu.Items.Add(pauseMenu);menu.Items.Add(BuildWinKeyMenu());menu.Items.Add("Restore moved windows and pause",null,delegate{Restore();});menu.Items.Add("Disable Windows startup",null,delegate{SetStartup(false);});menu.Items.Add("Game library / controller view",null,delegate{OpenLibraryView();});menu.Items.Add("Launcher updater...",null,delegate{OpenUpdater();});menu.Items.Add(new ToolStripSeparator());menu.Items.Add("Exit",null,delegate{ExitApp();});
         tray=new NotifyIcon{Icon=appIcon,Text="Steam Monitor Launcher",Visible=!selfTest,ContextMenuStrip=menu};tray.DoubleClick+=delegate{OpenSettings();};menu.Renderer=new ToolStripProfessionalRenderer(new DarkMenuColors());menu.BackColor=Theme.Card;menu.ForeColor=Theme.Text;
         worker.DoWork+=delegate(object sender,DoWorkEventArgs e){var request=(PollRequest)e.Argument;var result=watcher.Poll(request.Steam,request.Refresh,request.Custom);result.Revision=request.Revision;e.Result=result;};
         worker.RunWorkerCompleted+=Completed;
         timer.Interval=2000;timer.Tick+=delegate{Poll();MaybeCheckUpdates();};
         FormClosing+=delegate(object sender,FormClosingEventArgs e){if(!exiting&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;HideToTray();}};
-        FormClosed+=delegate{ReleaseHotkeys();timer.Stop();timer.Dispose();tray.Visible=false;tray.Dispose();appIcon.Dispose();pausedIcon.Dispose();};
+        FormClosed+=delegate{WinKeyBlocker.Stop();ReleaseHotkeys();timer.Stop();timer.Dispose();tray.Visible=false;tray.Dispose();appIcon.Dispose();pausedIcon.Dispose();};
         Resize+=delegate{if(WindowState==FormWindowState.Minimized)HideToTray();};
         Shown+=delegate{
             if(selfTest)return;
@@ -103,7 +103,7 @@ public partial class Launcher:Form {
             if(!settings.SetupCompleted)SetupWizard();
             if(settings.SetupCompleted&&!AppPaths.Portable&&(!settings.StartupConfigured||StartupEnabled())){if(SetStartup(true)){settings.StartupConfigured=true;Save();}}
             if(background&&settings.Monitor.Length>0)HideToTray();
-            if(!selfTest)RegisterKeys();timer.Start();Poll();
+            if(!selfTest){RegisterKeys();ApplyWinKeyBlock();}timer.Start();Poll();
         };
         LoadDisplays();Status();
         if(!selfTest&&background&&settings.Monitor.Length>0){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
@@ -125,7 +125,7 @@ public partial class Launcher:Form {
     void Poll(){if(worker.IsBusy||exiting)return;bool force=refresh;refresh=false;worker.RunWorkerAsync(new PollRequest{Steam=settings.Steam,Refresh=force,Revision=revision,Custom=CustomCatalog()});}
     void Completed(object sender,RunWorkerCompletedEventArgs e){
         if(exiting||IsDisposed)return;if(e.Error!=null){Say("Monitor scan failed; will retry. "+e.Error.Message);return;}
-        var result=(WatchResult)e.Result;if(result.Revision!=revision)return;UpdateSessionState(result);lastCandidates=result.Windows;CheckDisplayReconnect();foreach(var found in result.Windows)launchWaiting.Remove(found.GameId);TrackSessions(result.Windows);
+        var result=(WatchResult)e.Result;if(result.Revision!=revision)return;UpdateSessionState(result);lastCandidates=result.Windows;WinKeyBlocker.SetGames(result.Windows.Select(w=>w.Pid));CheckDisplayReconnect();foreach(var found in result.Windows)launchWaiting.Remove(found.GameId);TrackSessions(result.Windows);
         if(settings.Steam!=result.Steam&&File.Exists(result.Steam)){settings.Steam=result.Steam;Save();}
         if(!games.Select(g=>g.Id+g.Name+g.Folder+g.Executable+g.Arguments).SequenceEqual(result.Games.Select(g=>g.Id+g.Name+g.Folder+g.Executable+g.Arguments))){games=result.Games;Filter();}
         if(games.Count==0){Say("No installed games found. Add games in Tools or locate Steam.");}

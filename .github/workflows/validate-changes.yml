@@ -1,7 +1,7 @@
 name: Validate launcher changes
 on:
   push:
-    branches: ['feature/monitor-controls-1.15.0']
+    branches: ['feature/block-windows-key-1.16.0']
 permissions:
   contents: read
 jobs:
@@ -20,11 +20,11 @@ jobs:
         shell: powershell
         run: |
           Copy-Item validation-output/SteamMonitorLauncher.exe SteamMonitorLauncher/SteamMonitorLauncher.exe
-          Compress-Archive -Path SteamMonitorLauncher -DestinationPath Steam_Monitor_Launcher_v1.15.0.zip
+          Compress-Archive -Path SteamMonitorLauncher -DestinationPath Steam_Monitor_Launcher_v1.16.0.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: launcher-review-build
           path: |
-            Steam_Monitor_Launcher_v1.15.0.zip
+            Steam_Monitor_Launcher_v1.16.0.zip
             validation-output/logs

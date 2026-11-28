@@ -1,4 +1,8 @@
-Steam Monitor Launcher 1.16.0
+Steam Monitor Launcher 1.16.1
+
+- Excluded games are now left completely alone: besides automatic movement, hotkeys and restore (already skipped), Windows key blocking no longer applies to them either.
+
+Previous release (1.16.0):
 
 - Block Windows key in games: while a detected game window has focus, the left and right Windows keys are ignored, so the Start menu and Win+ shortcuts (Win+D, Win+Tab, etc.) cannot pull you out of a game. On by default.
 - Turn it on or off from the main window (Background settings) or the tray menu. Works without administrator rights.

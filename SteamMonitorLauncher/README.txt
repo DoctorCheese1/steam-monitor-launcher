@@ -2,7 +2,8 @@ VERSION 1.16.0 - BLOCK WINDOWS KEY IN GAMES
 - "Block Windows key in games" (main window > Background settings, or the
   tray menu) ignores the left/right Windows keys while a detected game has
   focus, so the Start menu and Win+ shortcuts cannot interrupt play.
-- On by default. The Windows key works normally everywhere else.
+- On by default. The Windows key works normally everywhere else, and in
+  excluded games (excluded games ignore all launcher settings).
 - No administrator rights needed.
 
 VERSION 1.15.0 - SETUP TUTORIAL

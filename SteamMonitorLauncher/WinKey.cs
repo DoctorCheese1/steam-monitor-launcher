@@ -63,7 +63,7 @@ public static class WinKeyBlocker {
 public partial class Launcher {
     SettingToggle winKey=new SettingToggle();ToolStripMenuItem winKeyMenu;
     void BuildWinKeyToggle(TableLayoutPanel left){
-        winKey.Text="Block Windows key in games";winKey.Description="Stops the Start menu popping up mid-game.";winKey.Checked=settings.BlockWindowsKey;
+        winKey.Text="Block Windows key in games";winKey.Description="Stops the Start menu mid-game. Excluded games are skipped.";winKey.Checked=settings.BlockWindowsKey;
         winKey.CheckedChanged+=delegate{if(!loading)SetWinKeyBlock(winKey.Checked);};AddRow(left,winKey,SizeType.Absolute,76);
     }
     ToolStripMenuItem BuildWinKeyMenu(){winKeyMenu=new ToolStripMenuItem("Block Windows key in games",null,delegate{SetWinKeyBlock(!settings.BlockWindowsKey);}){Checked=settings.BlockWindowsKey};return winKeyMenu;}
